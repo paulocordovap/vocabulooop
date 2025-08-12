@@ -1,0 +1,685 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>VocabuLoop — jogo de vocabulário</title>
+  <style>
+    :root { --bg:#0f172a; --panel:#0b1325; --ink:#e5e7eb; --muted:#9ca3af; --acc:#22d3ee; --ok:#22c55e; --bad:#ef4444; }
+    html,body{height:100%;}
+    body{
+      margin:0; font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Arial; 
+      background:linear-gradient(180deg,#0b1220 0%, #0f172a 100%); color:var(--ink);
+      display:flex; align-items:center; justify-content:center;
+    }
+    .app{ width:min(1100px,96vw); padding:16px; }
+    header{ display:flex; align-items:center; gap:12px; justify-content:space-between; margin-bottom:10px; }
+    header h1{ font-size:20px; margin:0; letter-spacing:.3px; }
+    header .meta{ display:flex; gap:8px; font-size:12px; color:var(--muted); flex-wrap:wrap;}
+    .row{ display:flex; gap:14px; flex-wrap:wrap; }
+    .panel{
+      background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.08); 
+      border-radius:14px; padding:12px; flex:1 1 420px; min-height:120px;
+      backdrop-filter: blur(6px);
+      box-shadow: 0 10px 20px rgba(0,0,0,.2), inset 0 1px 0 rgba(255,255,255,.06);
+    }
+    .controls{ display:flex; gap:8px; flex-wrap:wrap; margin:6px 0 8px 0; }
+    button, select, input[type="file"], input[type="text"]{
+      background:#0b1325; color:var(--ink); border:1px solid rgba(255,255,255,.12); 
+      border-radius:10px; padding:10px 12px; font-size:14px; cursor:pointer;
+    }
+    input[type="text"]{ flex:1; min-width:180px; }
+    button:hover{ border-color:var(--acc); }
+    .mode{ display:flex; gap:8px; flex-wrap:wrap; }
+    .card{
+      display:flex; flex-direction:column; align-items:center; justify-content:center; 
+      gap:12px; text-align:center; min-height:340px;
+      border-radius:14px; border:1px dashed rgba(255,255,255,.12);
+      background:rgba(255,255,255,.03); padding:16px;
+    }
+    .term{ font-size:30px; font-weight:700; }
+    .sub{ font-size:15px; color:var(--muted); }
+    .imgwrap { max-width:380px; max-height:220px; overflow:hidden; border-radius:12px; border:1px solid rgba(255,255,255,.1); }
+    .imgwrap img{ width:100%; height:100%; object-fit:cover; display:block; }
+    .reveal{ font-size:20px; opacity:.94; }
+    .mc-grid{ display:grid; grid-template-columns:1fr 1fr; gap:10px; width:min(700px,90%); }
+    .choice{ padding:12px; border:1px solid rgba(255,255,255,.1); border-radius:10px; background:#0b1325; cursor:pointer; }
+    .choice.correct{ outline:2px solid var(--ok); }
+    .choice.wrong{ outline:2px solid var(--bad); }
+    .typing input{ width:min(560px,86%); padding:12px; font-size:18px; }
+    .tag{ font-size:11px; padding:4px 8px; border-radius:999px; border:1px solid rgba(255,255,255,.12); color:var(--muted); }
+    .footer{ display:flex; align-items:center; justify-content:space-between; margin-top:8px; color:var(--muted); font-size:12px; flex-wrap:wrap;}
+    .importer textarea{ width:100%; height:150px; background:#071021; color:var(--ink); border:1px solid rgba(255,255,255,.12); border-radius:10px; padding:10px; font-size:13px; }
+    .hint{ font-size:12px; color:var(--muted); }
+    .sp{ display:inline-block; width:10px; }
+    .hidden{ display:none; }
+    a.link{ color:var(--acc); text-decoration:none; }
+    .kbd{ border:1px solid rgba(255,255,255,.2); border-bottom-width:3px; border-radius:6px; padding:1px 5px; font-size:12px; }
+    /* Conjugação */
+    .conj{ display:flex; flex-direction:column; gap:10px; align-items:center; }
+    .conj-top{ display:grid; grid-template-columns: 1fr 150px 130px auto auto auto; gap:8px; align-items:center; width:100%; max-width:760px; }
+    @media (max-width:720px){
+      .conj-top{ grid-template-columns:1fr 1fr; }
+    }
+    .conj-table{ width:min(760px,95%); border-collapse:separate; border-spacing:0 8px; }
+    .conj-table th, .conj-table td{ padding:8px 10px; }
+    .pill{ padding:6px 10px; border-radius:999px; border:1px solid rgba(255,255,255,.15); background:#0b1325; }
+    .drop{ min-width:140px; min-height:36px; border:1px dashed rgba(255,255,255,.25); border-radius:8px; padding:6px 8px; background:rgba(255,255,255,.03); }
+    .bank{ display:flex; gap:8px; flex-wrap:wrap; justify-content:center; border-top:1px dashed rgba(255,255,255,.15); padding-top:10px; }
+    .token{ padding:8px 12px; border-radius:10px; border:1px solid rgba(255,255,255,.2); background:#0b1325; cursor:pointer; user-select:none; }
+    .ok{ outline:2px solid var(--ok); }
+    .bad{ outline:2px solid var(--bad); }
+  </style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>VocabuLoop <span class="tag">memorizador de palavras</span></h1>
+    <div class="meta">
+      <div class="stat">Acertos: <span id="accPct">0%</span></div>
+      <div class="stat">Revisões hoje: <span id="dueCount">0</span></div>
+      <div class="stat">Cartas: <span id="cardCount">0</span></div>
+    </div>
+  </header>
+
+  <div class="row">
+    <section class="panel" style="flex:2 1 600px;">
+      <div class="controls">
+        <div class="mode">
+          <button id="mode-flash">Flashcards</button>
+          <button id="mode-typing">Digitar</button>
+          <button id="mode-mc">Múltipla escolha</button>
+          <button id="mode-conj">Conjugação</button>
+        </div>
+        <span class="sp"></span>
+        <select id="direction">
+          <option value="pt->es">PT → ES</option>
+          <option value="es->pt">ES → PT</option>
+        </select>
+        <span class="sp"></span>
+        <button id="btn-reveal">Mostrar</button>
+        <button id="btn-correct">Acertei</button>
+        <button id="btn-wrong">Errei</button>
+        <span class="sp"></span>
+        <button id="btn-skip">Pular</button>
+      </div>
+
+      <!-- Flashcards / Typing / MC -->
+      <div id="card" class="card">
+        <div class="term" id="term">Carregando…</div>
+        <div class="imgwrap hidden" id="imgwrap"><img id="img" alt=""></div>
+        <div class="reveal hidden" id="reveal"></div>
+        <div class="sub" id="example"></div>
+
+        <div class="typing hidden" id="typing">
+          <input id="answer" placeholder="Digite a resposta" autocomplete="off"/>
+          <div class="hint">Pressione <span class="kbd">Enter</span> para validar.</div>
+        </div>
+
+        <div class="mc hidden" id="mc">
+          <div class="mc-grid" id="mcGrid"></div>
+        </div>
+      </div>
+
+      <!-- Conjugação -->
+      <div id="conj" class="panel hidden" style="margin-top:10px;">
+        <div class="conj">
+          <div class="conj-top">
+            <input id="cj-verb-input" type="text" placeholder="Digite o verbo (ex.: falar)" />
+            <select id="cj-tense-select"><option value="">(tempo)</option></select>
+            <button id="cj-load">Carregar</button>
+            <button id="cj-new">Aleatório</button>
+            <button id="cj-check">Verificar</button>
+            <button id="cj-reveal">Revelar</button>
+            <button id="cj-clear">Limpar</button>
+          </div>
+          <div style="width:100%; max-width:760px; display:flex; gap:8px; flex-wrap:wrap; justify-content:center;">
+            <span class="pill">Verbo: <strong id="cjVerb">—</strong></span>
+            <span class="pill">Tempo: <strong id="cjTense">—</strong></span>
+          </div>
+          <table class="conj-table">
+            <tbody id="cjTable"></tbody>
+          </table>
+          <div class="bank" id="cjBank"></div>
+          <div class="hint">Toque em um bloco do banco para colocá-lo no próximo espaço vazio; toque no espaço preenchido para remover.</div>
+        </div>
+      </div>
+
+      <div class="footer">
+        <div>Dica: <span class="kbd">R</span> revelar, <span class="kbd">A</span> acertei, <span class="kbd">E</span> errei.</div>
+        <div id="schedInfo"></div>
+      </div>
+    </section>
+
+    <section class="panel importer">
+      <h3 style="margin:0 0 8px 0;">Adicionar vocabulário</h3>
+      <div class="hint">Linhas: <em>português; espanhol; exemplo (opcional); URL da imagem (opcional)</em></div>
+      <textarea id="bulk"></textarea>
+      <div class="controls">
+        <button id="btn-add">Importar</button>
+        <input type="file" id="csvfile" accept=".csv,text/csv">
+        <button id="btn-export">Exportar CSV</button>
+        <button id="btn-clear" title="Limpa tudo (atenção!)">Reset</button>
+      </div>
+      <hr style="border-color:rgba(255,255,255,.1)">
+      <h3 style="margin:8px 0;">Adicionar conjugação</h3>
+      <div class="hint">Formato: <em>verbo; tempo; eu,tu,você,ele,ela,nós,vocês,eles,elas</em></div>
+      <textarea id="bulkConj" placeholder="falar; Presente; falo, falas, fala, fala, fala, falamos, falam, falam, falam&#10;ir; Pretérito Perfeito; fui, foste, foi, foi, foi, fomos, foram, foram, foram"></textarea>
+      <div class="controls">
+        <button id="btn-add-conj">Importar conjugação</button>
+        <button id="btn-export-conj">Exportar conjugação</button>
+      </div>
+      <div class="hint">Os dados ficam salvos no seu navegador (localStorage).</div>
+    </section>
+  </div>
+</div>
+
+<script>
+/* =================== Núcleo e Flashcards =================== */
+const LS_KEY = "vocabulooop_v3";
+const now = () => Date.now();
+const intervals = [0, 60*60*1000, 24*60*60*1000, 3*24*60*60*1000, 7*24*60*60*1000]; // 0h,1h,1d,3d,7d
+const state = {
+  cards: [],
+  stats: { correct:0, wrong:0, total:0 },
+  mode: "flash",
+  direction: "pt->es",
+  current: null,
+  conjugations: [] // {verb, tense, forms:[eu,tu,voce,ele,ela,nos,voces,eles,elas]}
+};
+
+function save(){ localStorage.setItem(LS_KEY, JSON.stringify({cards:state.cards, stats:state.stats, conjugations:state.conjugations})); }
+function load(){
+  const raw = localStorage.getItem(LS_KEY);
+  if(raw){
+    try{
+      const obj = JSON.parse(raw);
+      state.cards = obj.cards || [];
+      state.stats = obj.stats || state.stats;
+      state.conjugations = obj.conjugations || [];
+    }catch(e){ console.warn(e); }
+  } else {
+    seed();
+  }
+}
+function seed(){
+  const seedData = `
+  bom dia; buenos días; Bom dia! Como você está?; 
+  água; agua; Eu quero um copo de água, por favor.; 
+  carro; coche; O carro é vermelho.; 
+  brincar; jugar; As crianças gostam de brincar no parque.; 
+  aprender; aprender; Eu quero aprender português.; 
+  rápido; rápido; O metrô é rápido.; 
+  devagar; despacio; Fale mais devagar, por favor.; 
+  janela; ventana; A janela está aberta.; 
+  comida; comida; A comida está deliciosa.; 
+  trabalho; trabajo; Eu vou para o trabalho às oito.;
+  obrigado; gracias; Muito obrigado pela ajuda.;
+  livro; libro; Eu comprei um livro novo.;
+  escola; escuela; A escola fecha em julho.;
+  cão; perro; O cão está dormindo.; 
+  gato; gato; O gato sobe no sofá.`;
+  const rows = seedData.trim().split(/\n/).map(r => r.trim()).filter(Boolean);
+  state.cards = rows.map(line => makeCardFromLine(line));
+  state.conjugations = [
+    {verb:"falar", tense:"Presente", forms:["falo","falas","fala","fala","fala","falamos","falam","falam","falam"]},
+    {verb:"ir", tense:"Pretérito Perfeito", forms:["fui","foste","foi","foi","foi","fomos","foram","foram","foram"]},
+    {verb:"ter", tense:"Presente", forms:["tenho","tens","tem","tem","tem","temos","têm","têm","têm"]},
+  ];
+  save();
+}
+
+function makeCardFromLine(line){
+  const [pt, es, example="", image=""] = line.split(";").map(s => (s||"").trim());
+  return {
+    id: crypto.randomUUID(),
+    pt, es, example, image,
+    box: 1,
+    nextDue: now(),
+    history: [],
+    createdAt: now(),
+  };
+}
+
+function syncUI(){
+  document.getElementById("cardCount").textContent = state.cards.length;
+  const due = dueCards().length;
+  document.getElementById("dueCount").textContent = due;
+  const acc = state.stats.total ? Math.round(state.stats.correct/state.stats.total*100) : 0;
+  document.getElementById("accPct").textContent = acc+"%";
+}
+
+function dueCards(){
+  const t = now();
+  return state.cards.filter(c => c.nextDue <= t);
+}
+function pickCard(){
+  const pool = dueCards();
+  if(pool.length === 0){
+    const soon = [...state.cards].sort((a,b)=>a.nextDue-b.nextDue)[0];
+    return soon || null;
+  }
+  pool.sort((a,b)=> a.box - b.box || a.nextDue - b.nextDue);
+  const top = pool.slice(0, Math.min(10, pool.length));
+  return top[Math.floor(Math.random()*top.length)];
+}
+
+function normalize(s){ return (s||"").toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu,'').trim(); }
+
+function schedule(card, wasCorrect){
+  if(!card) return;
+  if(wasCorrect){
+    card.box = Math.min(5, card.box+1);
+  }else{
+    card.box = 1;
+  }
+  const intervals = [0,3600000,86400000,259200000,604800000];
+  card.nextDue = now() + intervals[Math.max(0, Math.min(4, card.box-1))];
+  card.history.push({t:now(), ok:wasCorrect, toBox:card.box});
+  save();
+  updateSchedInfo(card);
+}
+
+function updateSchedInfo(card){
+  if(!card){ document.getElementById("schedInfo").textContent=""; return; }
+  const when = new Date(card.nextDue);
+  const inMs = card.nextDue - now();
+  const mins = Math.round(inMs/60000);
+  let human;
+  if(inMs <= 0) human = "agora";
+  else if(mins < 60) human = `em ${mins} min`;
+  else {
+    const hrs = Math.round(mins/60);
+    if(hrs < 24) human = `em ${hrs} h`;
+    else human = `em ${Math.round(hrs/24)} d`;
+  }
+  document.getElementById("schedInfo").textContent = `Próxima revisão: ${when.toLocaleString()} (${human})`;
+}
+
+function showCard(){
+  if(state.mode==="conj"){
+    document.getElementById("card").classList.add("hidden");
+    document.getElementById("conj").classList.remove("hidden");
+    conjRefreshTenseList();
+    return;
+  } else {
+    document.getElementById("conj").classList.add("hidden");
+    document.getElementById("card").classList.remove("hidden");
+  }
+  const card = pickCard();
+  state.current = card;
+  const termEl = document.getElementById("term");
+  const revEl = document.getElementById("reveal");
+  const exEl = document.getElementById("example");
+  const imgw = document.getElementById("imgwrap");
+  const img = document.getElementById("img");
+  const typing = document.getElementById("typing");
+  const mc = document.getElementById("mc");
+  const mcGrid = document.getElementById("mcGrid");
+
+  if(!card){
+    termEl.textContent = "Sem cartas no momento — adicione vocabulário ou aguarde próximas revisões.";
+    revEl.classList.add("hidden"); exEl.textContent=""; imgw.classList.add("hidden");
+    typing.classList.add("hidden"); mc.classList.add("hidden");
+    document.getElementById("btn-reveal").disabled = true;
+    document.getElementById("btn-correct").disabled = true;
+    document.getElementById("btn-wrong").disabled = true;
+    document.getElementById("btn-skip").disabled = true;
+    document.getElementById("schedInfo").textContent = "";
+    return;
+  }
+  document.getElementById("btn-reveal").disabled = false;
+  document.getElementById("btn-correct").disabled = false;
+  document.getElementById("btn-wrong").disabled = false;
+  document.getElementById("btn-skip").disabled = false;
+
+  revEl.classList.add("hidden");
+  typing.classList.add("hidden");
+  mc.classList.add("hidden");
+  imgw.classList.add("hidden");
+  exEl.textContent = card.example || "";
+
+  const showPT = state.direction === "pt->es";
+  termEl.textContent = showPT ? card.pt : card.es;
+
+  if(card.image){
+    imgw.classList.remove("hidden");
+    img.src = card.image;
+  }
+
+  updateSchedInfo(card);
+
+  if(state.mode === "typing"){
+    typing.classList.remove("hidden");
+    const ans = document.getElementById("answer");
+    ans.value = "";
+    ans.focus();
+  } else if(state.mode === "mc"){
+    mc.classList.remove("hidden");
+    const correct = showPT ? card.es : card.pt;
+    const others = shuffle(state.cards.filter(c=>c.id!==card.id)).slice(0,3).map(c=> showPT ? c.es : c.pt);
+    const opts = shuffle([correct, ...others]);
+    mcGrid.innerHTML = "";
+    opts.forEach(opt => {
+      const div = document.createElement("div");
+      div.className = "choice";
+      div.textContent = opt;
+      div.onclick = () => {
+        const isCorrect = normalize(opt) === normalize(correct);
+        div.classList.add(isCorrect ? "correct":"wrong");
+        setTimeout(()=>{
+          applyResult(isCorrect);
+        }, 350);
+      };
+      mcGrid.appendChild(div);
+    });
+  }
+}
+
+function reveal(){
+  if(state.mode==="conj"){ conjReveal(); return; }
+  const card = state.current; if(!card) return;
+  const revEl = document.getElementById("reveal");
+  const showPT = state.direction === "pt->es";
+  revEl.textContent = showPT ? card.es : card.pt;
+  revEl.classList.remove("hidden");
+}
+
+function applyResult(ok){
+  if(state.mode==="conj"){
+    const res = conjCheck();
+    showToast(res.ok ? "Tudo certo!" : "Ainda tem erros.");
+    return;
+  }
+  const card = state.current; if(!card) return;
+  state.stats.total += 1;
+  if(ok) state.stats.correct += 1; else state.stats.wrong += 1;
+  schedule(card, ok);
+  syncUI();
+  showCard();
+}
+
+function skip(){
+  if(state.mode==="conj"){ conjRandom(); return; }
+  const card = state.current; if(!card) return;
+  card.nextDue = now() + 2*60*1000;
+  save();
+  showCard();
+}
+
+function shuffle(a){ const arr = [...a]; for(let i=arr.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1)); [arr[i],arr[j]]=[arr[j],arr[i]];} return arr; }
+
+function importLines(text){
+  const lines = text.split(/\n/).map(l=>l.trim()).filter(Boolean);
+  const created = [];
+  for(const line of lines){
+    const c = makeCardFromLine(line);
+    state.cards.push(c);
+    created.push(c);
+  }
+  save();
+  syncUI();
+  showCard();
+  return created.length;
+}
+
+function exportCSV(){
+  const header = "pt;es;example;image\n";
+  const rows = state.cards.map(c => [c.pt,c.es,c.example||"",c.image||""].map(x => (x||"").replaceAll("\n"," ")).join(";")).join("\n");
+  const blob = new Blob([header+rows], {type:"text/csv;charset=utf-8;"});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = "vocabulooop.csv"; a.click();
+  URL.revokeObjectURL(url);
+}
+
+function readCSVFile(file){
+  const reader = new FileReader();
+  reader.onload = () => {
+    const txt = reader.result;
+    const lines = txt.split(/\r?\n/).filter(Boolean);
+    const sep = lines[0].includes(";") ? ";" : ",";
+    const added = [];
+    for(let i=1;i<lines.length;i++){
+      const parts = lines[i].split(sep).map(s=>s.trim());
+      if(parts.length>=2){
+        const [pt, es, example="", image=""] = parts;
+        const line = [pt, es, example, image].join(";");
+        const c = makeCardFromLine(line);
+        state.cards.push(c);
+        added.push(c);
+      }
+    }
+    save(); syncUI(); showCard();
+    alert(`Importadas ${added.length} cartas do CSV.`);
+  };
+  reader.readAsText(file);
+}
+
+/* =================== Conjugação =================== */
+const PRONOUNS = ["eu","tu","você","ele","ela","nós","vocês","eles","elas"];
+let cjCurrent = null; // {verb,tense,forms, slots:Array(9)}
+
+function parseConjText(text){
+  const lines = text.split(/\n/).map(l=>l.trim()).filter(Boolean);
+  const added=[];
+  for(const line of lines){
+    const [verb, tense, list] = line.split(";").map(s=>(s||"").trim());
+    if(!verb || !tense || !list) continue;
+    let forms = list.replaceAll(";",",").split(",").map(s=>s.trim()).filter(Boolean);
+    if(forms.length===9){
+      state.conjugations.push({verb, tense, forms});
+      added.push(`${verb} — ${tense}`);
+    }
+  }
+  save();
+  conjRefreshTenseList();
+  return added;
+}
+
+function conjRefreshTenseList(){
+  const verbInput = document.getElementById("cj-verb-input");
+  const select = document.getElementById("cj-tense-select");
+  const v = normalize(verbInput.value);
+  const tens = state.conjugations.filter(c => normalize(c.verb)===v).map(c=>c.tense);
+  select.innerHTML = tens.length? "" : "<option value=''>—</option>";
+  tens.forEach(t=>{
+    const opt = document.createElement("option"); opt.value=t; opt.textContent=t; select.appendChild(opt);
+  });
+  if(tens.length) select.value = tens[0];
+}
+
+function conjRandom(){
+  if(state.conjugations.length===0){ renderEmptyConj(); return; }
+  const c = state.conjugations[Math.floor(Math.random()*state.conjugations.length)];
+  conjLoad(c.verb, c.tense);
+}
+
+function renderEmptyConj(){
+  document.getElementById("cjVerb").textContent = "—";
+  document.getElementById("cjTense").textContent = "—";
+  document.getElementById("cjTable").innerHTML = "<tr><td>Adicione conjuntos de conjugação no painel à direita.</td></tr>";
+  document.getElementById("cjBank").innerHTML = "";
+}
+
+function conjLoad(verb, tense){
+  const c = state.conjugations.find(x => normalize(x.verb)===normalize(verb) && x.tense===tense);
+  if(!c){ showToast("Conjunto não encontrado."); return; }
+  cjCurrent = JSON.parse(JSON.stringify(c));
+  cjCurrent.slots = new Array(9).fill("");
+  // UI
+  document.getElementById("cjVerb").textContent = cjCurrent.verb;
+  document.getElementById("cjTense").textContent = cjCurrent.tense;
+  const tbody = document.getElementById("cjTable");
+  tbody.innerHTML = "";
+  for(let i=0;i<PRONOUNS.length;i++){
+    const tr = document.createElement("tr");
+    const th = document.createElement("th"); th.textContent = PRONOUNS[i]; tr.appendChild(th);
+    const td = document.createElement("td");
+    const drop = document.createElement("div"); drop.className="drop"; drop.dataset.idx=i;
+    drop.onclick = ()=>{ if(drop.textContent){ const txt = drop.textContent; drop.textContent=""; cjCurrent.slots[i]=""; addTokenToBank(txt); } };
+    td.appendChild(drop); tr.appendChild(td);
+    tbody.appendChild(tr);
+  }
+  // Banco
+  const bank = document.getElementById("cjBank");
+  bank.innerHTML = "";
+  shuffle(cjCurrent.forms).forEach(addTokenToBank);
+}
+
+function addTokenToBank(form){
+  const bank = document.getElementById("cjBank");
+  const t = document.createElement("button");
+  t.className="token"; t.textContent=form;
+  t.onclick = ()=>{
+    const slots = [...document.querySelectorAll(".drop")];
+    const empty = slots.find(d=>!d.textContent);
+    if(empty){ empty.textContent=form; cjCurrent.slots[parseInt(empty.dataset.idx)] = form; t.remove(); }
+  };
+  bank.appendChild(t);
+}
+
+function conjClear(){
+  if(!cjCurrent) return;
+  const slots = [...document.querySelectorAll(".drop")];
+  slots.forEach((d,i)=>{ if(d.textContent){ addTokenToBank(d.textContent); d.textContent=""; cjCurrent.slots[i]=""; } });
+}
+
+function conjCheck(){
+  if(!cjCurrent) return {ok:false, mistakes:PRONOUNS.map(()=>true)};
+  let ok = true;
+  const mistakes = [];
+  for(let i=0;i<9;i++){
+    const good = normalize(cjCurrent.slots[i]) === normalize(cjCurrent.forms[i]);
+    mistakes.push(!good);
+    ok = ok && good;
+  }
+  const slots = [...document.querySelectorAll(".drop")];
+  slots.forEach((d,i)=>{
+    d.classList.remove("ok","bad");
+    if(cjCurrent.slots[i]) d.classList.add(mistakes[i] ? "bad" : "ok");
+  });
+  return {ok, mistakes};
+}
+
+function conjReveal(){
+  if(!cjCurrent) return;
+  const slots = [...document.querySelectorAll(".drop")];
+  for(let i=0;i<9;i++){
+    if(!slots[i].textContent) slots[i].textContent = cjCurrent.forms[i];
+    slots[i].classList.add("ok");
+    cjCurrent.slots[i] = cjCurrent.forms[i];
+  }
+  document.getElementById("cjBank").innerHTML = "";
+}
+
+/* =================== UI Bindings =================== */
+window.addEventListener("DOMContentLoaded", () => {
+  load();
+  syncUI();
+  showCard();
+
+  document.getElementById("mode-flash").onclick = ()=>{ state.mode="flash"; showCard(); };
+  document.getElementById("mode-typing").onclick = ()=>{ state.mode="typing"; showCard(); };
+  document.getElementById("mode-mc").onclick = ()=>{ state.mode="mc"; showCard(); };
+  document.getElementById("mode-conj").onclick = ()=>{ state.mode="conj"; showCard(); };
+
+  document.getElementById("direction").onchange = (e)=>{ state.direction = e.target.value; showCard(); };
+  document.getElementById("btn-reveal").onclick = reveal;
+  document.getElementById("btn-correct").onclick = ()=>applyResult(true);
+  document.getElementById("btn-wrong").onclick = ()=>applyResult(false);
+  document.getElementById("btn-skip").onclick = skip;
+
+  document.getElementById("btn-add").onclick = ()=>{
+    const text = document.getElementById("bulk").value.trim();
+    if(!text) return;
+    const n = importLines(text);
+    document.getElementById("bulk").value = "";
+    alert(`Adicionadas ${n} cartas!`);
+  };
+
+  document.getElementById("csvfile").addEventListener("change", (e)=>{
+    const file = e.target.files?.[0];
+    if(file) readCSVFile(file);
+  });
+  document.getElementById("btn-export").onclick = exportCSV;
+  document.getElementById("btn-clear").onclick = ()=>{
+    if(confirm("Tem certeza que deseja apagar tudo?")){
+      localStorage.removeItem(LS_KEY);
+      state.cards=[]; state.stats={correct:0,wrong:0,total:0}; state.conjugations=[];
+      seed(); syncUI(); showCard();
+    }
+  };
+
+  // Conjugação
+  document.getElementById("btn-add-conj").onclick = ()=>{
+    const t = document.getElementById("bulkConj").value.trim();
+    if(!t) return;
+    const added = parseConjText(t);
+    document.getElementById("bulkConj").value="";
+    alert(`Importados ${added.length} conjuntos.`);
+    conjRefreshTenseList();
+  };
+  document.getElementById("btn-export-conj").onclick = ()=>{
+    const header = "verb;tense;eu,tu,você,ele,ela,nós,vocês,eles,elas\n";
+    const rows = state.conjugations.map(c => `${c.verb}; ${c.tense}; ${c.forms.join(", ")}`).join("\n");
+    const blob = new Blob([header+rows], {type:"text/plain;charset=utf-8;"});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = "vocabulooop_conjugacao.txt"; a.click();
+    URL.revokeObjectURL(url);
+  };
+  document.getElementById("cj-new").onclick = conjRandom;
+  document.getElementById("cj-load").onclick = ()=>{
+    const v = document.getElementById("cj-verb-input").value.trim();
+    const t = document.getElementById("cj-tense-select").value;
+    if(!v){ showToast("Digite um verbo."); return; }
+    if(!t){ showToast("Escolha um tempo."); return; }
+    conjLoad(v, t);
+  };
+  document.getElementById("cj-verb-input").addEventListener("input", conjRefreshTenseList);
+  document.getElementById("cj-tense-select").addEventListener("change", ()=>{
+    const v = document.getElementById("cj-verb-input").value.trim();
+    if(v && document.getElementById("cj-tense-select").value){
+      conjLoad(v, document.getElementById("cj-tense-select").value);
+    }
+  });
+  document.getElementById("cj-check").onclick = ()=>{
+    const res = conjCheck();
+    showToast(res.ok ? "Perfeito!" : "Revise os campos em vermelho.");
+  };
+  document.getElementById("cj-reveal").onclick = conjReveal;
+  document.getElementById("cj-clear").onclick = conjClear;
+
+  document.addEventListener("keydown", (e)=>{
+    if(e.key.toLowerCase()==="r") reveal();
+    if(e.key.toLowerCase()==="a") applyResult(true);
+    if(e.key.toLowerCase()==="e") applyResult(false);
+    if(e.key==="Enter" && state.mode==="typing"){
+      const card = state.current; if(!card) return;
+      const showPT = state.direction==="pt->es";
+      const ans = document.getElementById("answer").value;
+      const target = showPT ? card.es : card.pt;
+      const ok = normalize(ans) === normalize(target);
+      if(!ok){
+        const t = normalize(target).replace(/^(o|a|os|as)\s+/, "");
+        const a = normalize(ans).replace(/^(o|a|os|as)\s+/, "");
+        if(a===t) { showToast("Quase! Aceitei sem o artigo."); applyResult(true); return; }
+      }
+      applyResult(ok);
+    }
+  });
+});
+
+function showToast(msg){
+  const div = document.createElement("div");
+  div.textContent = msg;
+  div.style.position="fixed"; div.style.bottom="18px"; div.style.left="50%"; div.style.transform="translateX(-50%)";
+  div.style.padding="10px 14px"; div.style.background="rgba(0,0,0,.7)"; div.style.border="1px solid rgba(255,255,255,.2)"; 
+  div.style.borderRadius="10px"; div.style.color="white"; div.style.zIndex=9999; div.style.fontSize="14px";
+  document.body.appendChild(div);
+  setTimeout(()=>div.remove(), 1800);
+}
+</script>
+</body>
+</html>
